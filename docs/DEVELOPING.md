@@ -16,6 +16,7 @@ app/
   bubble.py        # 请求气泡（同意 / 等我一下 / 现在不行）与倒计时环
   badge.py         # 头顶状态牌与通知卡片
   toast.py         # 轻量提示条
+  hover.py         # 光标轮询的 hover 检测（气泡 / 状态牌 / 提示条共用）
   sound.py         # QSoundEffect 封装
   win32.py         # ctypes：置顶/穿透/热键/低级钩子/单实例互斥体/窗口查询
   shot/            # 内置截图：抓屏、遮罩选区、标注、落盘
@@ -90,3 +91,10 @@ python -m compileall -q app
 8. **Qt 点击过滤**：气泡按钮忽略 `LLMHF_INJECTED` 的注入点击，这是防误触而非安全措施。
 9. **个别安全软件会拦截未知 exe 写 `%LOCALAPPDATA%`**：数据目录探测失败会自动回退到
    项目/exe 旁边的 `data\`，日志写入失败也不致命。
+10. **不要靠 enter/leave 判断 hover**：提示条是点击穿透窗口，根本收不到 enter/leave；工具
+    窗口还可能在光标正下方弹出，只收到 Enter 收不到 Leave。`app/hover.py` 用 80ms 轮询
+    `QCursor.pos()`。又因为截图路径会直接 `hide()`/`show()` 我们的窗口
+    （`shot/controller.py::_restore_own`），轮询必须在 `showEvent` 里重新启动，
+    别只写在 `_show()` 里——否则截一次图，悬停展开就永久失效。
+11. **展开时保持底边不动**：气泡、状态牌、提示条都是「向上长」，锚点（指向桌宠的箭头、
+    提示条的下沿）停在原地；这样触发展开的那只光标不会因为窗口移动掉到外面，来回抖动。

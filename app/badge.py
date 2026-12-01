@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QWidget
 from . import win32
 from .bubble import HumanButton
 from .config import Config
+from .hover import HoverWatch
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,12 @@ class BadgeWindow(QWidget):
     POINTER = 10
     HEIGHT = BODY_H + POINTER
 
+    # Hover expansion: the card is one line tall at rest; with the cursor on it,
+    # a long notice is shown in full (wrapped) instead of an ellipsis.
+    EXPANDED_TOP = 40
+    META_ROW = 17
+    MAX_BODY_H = 210
+
     def __init__(self, config: Config):
         flags = (
             Qt.FramelessWindowHint
@@ -80,6 +87,12 @@ class BadgeWindow(QWidget):
         self._pointer_x = self.WIDTH // 2
         self._pointer_up = False
         self._anchor = QRect(0, 0, 240, 258)
+        self._body_h = self.BODY_H
+        self._expanded = False
+        self._header = "电脑当前可用"
+        self._notice_text = ""
+        self._done_text = ""
+        self._font_msg = QFont("Microsoft YaHei UI", 9)
 
         self._button = HumanButton("收回", self)
         self._button.setGeometry(self.WIDTH - 64, 8, 54, 28)
@@ -105,11 +118,16 @@ class BadgeWindow(QWidget):
         self._auto_hide_timer = QTimer(self)
         self._auto_hide_timer.setSingleShot(True)
         self._auto_hide_timer.timeout.connect(self.hide_badge)
+        # Poll the cursor instead of trusting enter/leave (a tool window shown
+        # under the cursor can get Enter and never Leave).
+        self._hover = HoverWatch(self)
+        self._hover.changed.connect(self._on_hover)
 
     # ------------------------------------------------------------------ modes
     def show_available(self) -> None:
         self._mode = "available"
         self._title = "电脑当前可用"
+        self._header = "电脑当前可用"
         self._subtitle = "AI 未占用鼠标 / 键盘"
         self._dot = QColor("#2ECC71")
         self._button.hide()
@@ -119,6 +137,7 @@ class BadgeWindow(QWidget):
     def show_granted(self, data: dict) -> None:
         self._mode = "granted"
         self._title = "AI 占用中"
+        self._header = "AI 占用中"
         self._dot = QColor("#E74C3C")
         self._set_button("收回", "danger")
         self._data = data
@@ -128,6 +147,7 @@ class BadgeWindow(QWidget):
     def show_waiting(self, data: dict) -> None:
         self._mode = "waiting"
         self._title = "AI 在等你"
+        self._header = "AI 在等你"
         self._subtitle = "点按钮；你不动会自动开始"
         self._dot = QColor("#F1C40F")
         self._set_button("我已让出", "primary")
@@ -139,6 +159,7 @@ class BadgeWindow(QWidget):
         """Brief heads-up before taking the computer back from an agent."""
         self._mode = "warning"
         self._title = title
+        self._header = title
         self._subtitle = subtitle
         self._dot = QColor("#F39C12")
         self._set_button("收回", "danger")
@@ -148,6 +169,7 @@ class BadgeWindow(QWidget):
     def show_paused(self, data: dict) -> None:
         self._mode = "paused"
         self._title = "已暂停"
+        self._header = "已暂停"
         self._subtitle = "检测到你在操作"
         self._dot = QColor("#F1C40F")
         self._set_button("结束", "warn")
@@ -164,6 +186,8 @@ class BadgeWindow(QWidget):
         asking = kind == "question"
         self._mode = "notice_view" if asking else "notice_dismiss"
         self._title = "需要你回答" if asking else "需要你操作"
+        self._header = self._title
+        self._notice_text = str(text)
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 8))
         self._subtitle = metrics.elidedText(str(text), Qt.ElideRight, self.WIDTH - 100)
         self._dot = QColor("#4E9AF1") if asking else QColor("#F39C12")
@@ -174,9 +198,11 @@ class BadgeWindow(QWidget):
 
     def show_done(self, text: str = "本轮完成", at: str | None = None) -> None:
         self._mode = "done"
+        self._header = "本轮完成"
         # Agents pass whole sentences now ("整理好了 12 个文件"), so elide
         # instead of letting the painter clip them mid-glyph.
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 11, QFont.Bold))
+        self._done_text = str(text)
         self._title = (
             metrics.elidedText(str(text), Qt.ElideRight, self.WIDTH - 100) or "本轮完成"
         )
@@ -208,7 +234,55 @@ class BadgeWindow(QWidget):
     def hide_badge(self) -> None:
         self._auto_hide_timer.stop()
         self._pulse_timer.stop()
+        self._hover.stop()
+        self._collapse()
         self.hide()
+
+    # -------------------------------------------------------------- expansion
+    def _collapse(self) -> None:
+        if not self._expanded and self._body_h == self.BODY_H:
+            return
+        self._expanded = False
+        self._body_h = self.BODY_H
+        self.setFixedSize(self.WIDTH, self._body_h + self.POINTER)
+
+    def _message_text(self) -> str:
+        return self._done_text if self._mode == "done" else self._notice_text
+
+    def _needs_expansion(self, text: str) -> bool:
+        """True when the rest state would elide this text."""
+        metrics = QFontMetrics(QFont("Microsoft YaHei UI", 8))
+        return bool(text) and metrics.horizontalAdvance(text) > self.WIDTH - 100
+
+    def _expanded_body_h(self, text: str) -> int:
+        metrics = QFontMetrics(self._font_msg)
+        bounds = metrics.boundingRect(
+            QRect(0, 0, self.WIDTH - 36, 4000),
+            Qt.TextWordWrap | Qt.AlignLeft,
+            text,
+        )
+        footer = self.META_ROW if self._mode == "done" else 0
+        return self.EXPANDED_TOP + int(bounds.height()) + 10 + footer
+
+    def _set_body_h(self, body_h: int, expanded: bool) -> None:
+        body_h = max(self.BODY_H, min(self.MAX_BODY_H, body_h))
+        if body_h == self._body_h and expanded == self._expanded:
+            return
+        self._expanded = expanded
+        self._body_h = body_h
+        self.setFixedSize(self.WIDTH, body_h + self.POINTER)
+        self.follow(self._anchor)
+        self.update()
+
+    def _on_hover(self, hovered: bool) -> None:
+        """Show the whole notice while the cursor rests on the card."""
+        if not self.isVisible():
+            return
+        if self._mode not in ("notice_view", "notice_dismiss", "done"):
+            return
+        text = self._message_text()
+        expand = hovered and self._needs_expansion(text)
+        self._set_body_h(self._expanded_body_h(text) if expand else self.BODY_H, expanded=expand)
 
     # --------------------------------------------------------------- placement
     def follow(self, pet_rect: QRect) -> None:
@@ -218,14 +292,15 @@ class BadgeWindow(QWidget):
         geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
         head_y = pet_rect.y() + int(pet_rect.height() * 0.17)
         x = pet_rect.center().x() - self.WIDTH // 2
-        y = head_y - self.BODY_H + 6
+        y = head_y - self._body_h + 6
         self._pointer_up = False
         if y < geo.y() + 6:
             # Not enough room above: sit at the pet's feet and point up.
             y = pet_rect.y() + pet_rect.height() - 4
             self._pointer_up = True
+        height = self._body_h + self.POINTER
         x = max(geo.x() + 6, min(x, geo.x() + geo.width() - self.WIDTH - 6))
-        y = max(geo.y() + 6, min(y, geo.y() + geo.height() - self.HEIGHT - 6))
+        y = max(geo.y() + 6, min(y, geo.y() + geo.height() - height - 6))
         self._pointer_x = max(
             18, min(pet_rect.center().x() - x, self.WIDTH - 18)
         )
@@ -236,6 +311,7 @@ class BadgeWindow(QWidget):
     # -------------------------------------------------------------- internals
     def _show(self, auto_hide_ms: int = 0, persistent: bool = False) -> None:
         self._auto_hide_timer.stop()
+        self._collapse()
         self.follow(self._anchor)
         self.show()
         self.raise_()
@@ -280,7 +356,15 @@ class BadgeWindow(QWidget):
     # ----------------------------------------------------------------- events
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        # Re-arm here, not in _show(): the screenshot path hides and re-shows
+        # our windows directly (shot/controller.py::_restore_own), and a plain
+        # hide() stops the watch.
+        self._hover.start()
         QTimer.singleShot(0, self._apply_flags)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._hover.stop()
+        super().hideEvent(event)
 
     def _apply_flags(self) -> None:
         try:
@@ -305,7 +389,7 @@ class BadgeWindow(QWidget):
         painter.setRenderHint(QPainter.TextAntialiasing, True)
 
         body_top = self.POINTER if self._pointer_up else 1
-        body = QRectF(1, body_top, self.width() - 2, self.BODY_H - 2)
+        body = QRectF(1, body_top, self.width() - 2, self._body_h - 2)
         painter.setPen(QPen(QColor("#2A3A5E"), 1))
         painter.setBrush(QColor(20, 33, 61, 242))
         painter.drawRoundedRect(body, 14, 14)
@@ -320,20 +404,23 @@ class BadgeWindow(QWidget):
             ]
         else:
             points = [
-                (px - 9, body_top + self.BODY_H - 2),
-                (px + 9, body_top + self.BODY_H - 2),
-                (px, body_top + self.BODY_H + self.POINTER - 2),
+                (px - 9, body_top + self._body_h - 2),
+                (px + 9, body_top + self._body_h - 2),
+                (px, body_top + self._body_h + self.POINTER - 2),
             ]
         painter.setBrush(QColor(20, 33, 61, 242))
         painter.setPen(QPen(QColor("#2A3A5E"), 1))
         painter.drawPolygon([QPoint(*p) for p in points])
 
         radius = 7 if (self._pulse and self._mode == "granted") else 5
+        dot_cy = body_top + (12 if self._expanded else self._body_h / 2)
         painter.setPen(Qt.NoPen)
         painter.setBrush(self._dot)
-        painter.drawEllipse(
-            QRectF(18 - radius, body_top + self.BODY_H / 2 - radius, radius * 2, radius * 2)
-        )
+        painter.drawEllipse(QRectF(18 - radius, dot_cy - radius, radius * 2, radius * 2))
+
+        if self._expanded:
+            self._paint_expanded(painter, body_top)
+            return
 
         painter.setPen(QColor("#F4F7FC"))
         painter.setFont(QFont("Microsoft YaHei UI", 11, QFont.Bold))
@@ -350,3 +437,36 @@ class BadgeWindow(QWidget):
             Qt.AlignLeft | Qt.AlignVCenter,
             self._subtitle,
         )
+
+    def _paint_expanded(self, painter: QPainter, body_top: int) -> None:
+        """Whole message, wrapped, instead of one elided line."""
+        painter.setPen(QColor("#F4F7FC"))
+        painter.setFont(QFont("Microsoft YaHei UI", 11, QFont.Bold))
+        painter.drawText(
+            QRectF(30, body_top + 3, self.WIDTH - 100, 20),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            self._header,
+        )
+
+        bottom = self.META_ROW + 6 if self._mode == "done" else 6
+        painter.setPen(QColor("#DCE7F7"))
+        painter.setFont(self._font_msg)
+        painter.drawText(
+            QRectF(
+                18,
+                body_top + self.EXPANDED_TOP,
+                self.WIDTH - 36,
+                self._body_h - self.EXPANDED_TOP - bottom,
+            ),
+            Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
+            self._message_text(),
+        )
+
+        if self._mode == "done":
+            painter.setPen(QColor("#9FB3D1"))
+            painter.setFont(QFont("Microsoft YaHei UI", 8))
+            painter.drawText(
+                QRectF(18, body_top + self._body_h - self.META_ROW - 4, self.WIDTH - 36, self.META_ROW),
+                Qt.AlignLeft | Qt.AlignVCenter,
+                self._subtitle,
+            )

@@ -47,6 +47,19 @@ HOVER_POLL_MS = 80
 GLOW_MS = 40
 GLOW_PERIOD = 1.6
 
+# Reason text: two lines at rest, fully readable while the cursor rests on the
+# bubble (the bubble grows upward, its pointer to the pet stays put).
+REASON_H = 48
+MAX_REASON_EXTRA = 220
+REASON_MAX_CHARS = 600
+
+
+def _elide_reason(text: str) -> str:
+    """Rest-state form of the reason: two lines' worth, then an ellipsis."""
+    if len(text) <= 90:
+        return text
+    return text[:90].rstrip() + "…"
+
 
 def _global_cursor_pos() -> QPoint:
     """Cursor position in global (virtual desktop) coordinates."""
@@ -104,6 +117,7 @@ class BubbleWindow(QWidget):
         self._mode = "request"
         self._title = ""
         self._reason = ""
+        self._reason_full = ""
         self._meta = ""
         self._footnote = ""
         self._scopes: list[str] = []
@@ -111,6 +125,8 @@ class BubbleWindow(QWidget):
         self._timeout = 20.0
         self._hover = False
         self._body_h = 270
+        self._extra = 0
+        self._pet_rect = QRect(560, 620, 240, 258)
         self._fade: QPropertyAnimation | None = None
         # Poll the real cursor instead of trusting enter/leave events: Qt
         # sometimes delivers Enter but never Leave (window shown under the
@@ -179,8 +195,9 @@ class BubbleWindow(QWidget):
     def show_request(self, req: dict[str, Any], timeout: int) -> None:
         self._mode = "request"
         self._title = "可以借我用一下电脑吗？"
-        reason = str(req.get("reason", "")).strip()
-        self._reason = reason[:90] + ("…" if len(reason) > 90 else "")
+        reason = str(req.get("reason", "")).strip()[:REASON_MAX_CHARS]
+        self._reason_full = reason
+        self._reason = _elide_reason(reason)
         eta = int(req.get("eta_seconds", 120))
         eta_text = f"{max(1, eta // 60)} 分钟" if eta >= 60 else f"{eta} 秒"
         self._meta = f'{req.get("requester", "未知")} · 预计 {eta_text}'
@@ -190,6 +207,7 @@ class BubbleWindow(QWidget):
         self._timeout = max(1.0, float(timeout))
         self._remaining = self._timeout
         self._set_hover(False)
+        self._extra = 0
         self._body_h = 270
         self.setFixedHeight(304)
         for button in (self.btn_resume, self.btn_end):
@@ -251,11 +269,51 @@ class BubbleWindow(QWidget):
             self._glow_timer.start()
         else:
             self._glow_timer.stop()
+        self._set_expansion(hovered)
         self.update()
         self.hover_changed.emit(hovered)
 
     def _refresh_hover(self) -> None:
         self._set_hover(self._cursor_over_bubble())
+
+    # ------------------------------------------------------------- expansion
+    def _reason_view_h(self) -> int:
+        return REASON_H + self._extra
+
+    def _reason_needed_h(self) -> int:
+        """Pixel height the full reason needs at the current width."""
+        if not self._reason_full:
+            return REASON_H
+        metrics = QFontMetrics(self._font_body)
+        bounds = metrics.boundingRect(
+            QRect(0, 0, self.width() - 56, 4000),
+            Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
+            self._reason_full,
+        )
+        return int(bounds.height())
+
+    def _set_expansion(self, expand: bool) -> None:
+        """Grow the bubble upward while hovered so the reason is not cut.
+
+        The bottom edge (and therefore the thought dots pointing at the pet)
+        stays where it is; only the top grows, so the cursor that triggered the
+        expansion stays inside the window and nothing flickers.
+        """
+        if self._mode != "request":
+            return
+        extra = 0
+        if expand:
+            needed = self._reason_needed_h()
+            if needed > REASON_H:
+                extra = int(min(MAX_REASON_EXTRA, needed - REASON_H + 4))
+        if extra == self._extra:
+            return
+        self._extra = extra
+        self.setFixedHeight(304 + extra)
+        self._body_h = self.height() - 34
+        self._layout_buttons()
+        self._place(self._pet_rect)
+        self.update()
 
     def _layout_buttons(self) -> None:
         if self._mode == "request":
@@ -303,16 +361,27 @@ class BubbleWindow(QWidget):
         painter.setFont(self._font_body)
         painter.setPen(INK)
         reason_top = 56 if self._mode == "request" else 64
+        extra = self._extra
+        text = self._reason_full if extra else self._reason
         painter.drawText(
-            QRectF(24, reason_top, self.width() - 56, 48 if self._mode == "request" else 64),
+            QRectF(
+                24,
+                reason_top,
+                self.width() - 56,
+                self._reason_view_h() if self._mode == "request" else 64,
+            ),
             Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
-            self._reason,
+            text,
         )
 
         if self._mode == "request":
             painter.setFont(self._font_meta)
             painter.setPen(MUTED)
-            painter.drawText(QRectF(24, 106, self.width() - 56, 20), Qt.AlignLeft | Qt.AlignVCenter, self._meta)
+            painter.drawText(
+                QRectF(24, 106 + extra, self.width() - 56, 20),
+                Qt.AlignLeft | Qt.AlignVCenter,
+                self._meta,
+            )
             if self._pause_visual():
                 self._draw_paused_pill(painter)
 
@@ -320,7 +389,7 @@ class BubbleWindow(QWidget):
             for label in self._scopes:
                 metrics = QFontMetrics(self._font_chip)
                 width = metrics.horizontalAdvance(label) + 22
-                chip = QRectF(x, 132, width, 24)
+                chip = QRectF(x, 132 + extra, width, 24)
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(SOFT)
                 painter.drawRoundedRect(chip, 8, 8)
@@ -332,7 +401,7 @@ class BubbleWindow(QWidget):
             painter.setFont(self._font_meta)
             painter.setPen(MUTED)
             painter.drawText(
-                QRectF(24, 164, self.width() - 56, 38),
+                QRectF(24, 164 + extra, self.width() - 56, 38),
                 Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
                 self._footnote,
             )
@@ -386,7 +455,7 @@ class BubbleWindow(QWidget):
         text_w = metrics.horizontalAdvance(text)
         height = 22.0
         width = text_w + 46
-        pill = QRectF(self.width() - 24 - width, 103.0, width, height)
+        pill = QRectF(self.width() - 24 - width, 103.0 + self._extra, width, height)
 
         painter.save()
         painter.setPen(Qt.NoPen)
@@ -439,7 +508,9 @@ class BubbleWindow(QWidget):
         painter.drawText(rect, Qt.AlignCenter, str(max(0, int(round(self._remaining)))))
 
     # --------------------------------------------------------------- placement
-    def show_at(self, pet_rect: QRect) -> None:
+    def _place(self, pet_rect: QRect) -> None:
+        """Bottom-anchored placement: a taller bubble grows upward."""
+        self._pet_rect = QRect(pet_rect)
         screen = QGuiApplication.screenAt(pet_rect.center()) or QGuiApplication.primaryScreen()
         geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
         x = pet_rect.x() + pet_rect.width() - self.width() + 36
@@ -449,6 +520,9 @@ class BubbleWindow(QWidget):
         x = max(geo.x() + 8, min(x, geo.x() + geo.width() - self.width() - 8))
         y = max(geo.y() + 8, min(y, geo.y() + geo.height() - self.height() - 8))
         self.move(x, y)
+
+    def show_at(self, pet_rect: QRect) -> None:
+        self._place(pet_rect)
         self._fade_in()
 
     def _fade_in(self) -> None:

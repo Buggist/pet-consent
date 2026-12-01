@@ -1,5 +1,7 @@
 # pet-consent · 电脑占用授权桌宠
 
+[![tests](https://github.com/Buggist/pet-consent/actions/workflows/tests.yml/badge.svg)](https://github.com/Buggist/pet-consent/actions/workflows/tests.yml)
+
 一个 Windows 桌宠，把「AI 要抢鼠标 / 键盘 / 前台窗口」变成一次**显式、可撤回的交接**。
 
 只要你的 agent 能跑命令，就能用它：它提供 `petctl` 命令行和本地 HTTP 接口，
@@ -285,6 +287,9 @@ $png = .\petctl.bat shot                      # 整屏，stdout 只有路径
   如果 agent 崩溃且没有 `done`，状态牌会一直显示已用时间，你按热键或点“收回”即可。
 - **按钮保留一个轻量的注入点击过滤**：避免误触；正常人工点击不受影响。
   如果你用自动化工具点“同意”，告诉我，可以去掉。
+- **长文字一定能读完**：气泡、头顶卡片、提示条放不下时只显示一行/几行加「…」；把鼠标停在
+  它上面就展开成完整内容（气泡向上长、卡片向上长、提示条铺开），移开鼠标恢复原样；
+  提示条在鼠标停着的时候**不会自动消失**。
 - **本地回环 + 令牌**：只是避免同机其他程序误调，不把它们当权限系统；token 在
   `%LOCALAPPDATA%\DSHPetConsent\token`。
 - **失败不阻塞**：`petctl` 失败只返回错误码；`done` 失败不影响 agent 的最终回复。
