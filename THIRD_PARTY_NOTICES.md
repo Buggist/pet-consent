@@ -5,7 +5,8 @@ License split for this repository:
 - Source code (`app/`, `tests/`, `tools/`, scripts, docs): **MIT**, see [LICENSE](LICENSE).
   That file is the verbatim MIT text and covers the source code only.
 - Artwork and everything derived from it (`assets/`): **CC BY-NC-SA 4.0**, see
-  [assets/LICENSE](assets/LICENSE).
+  [assets/LICENSE](assets/LICENSE). The README pictures under `docs/images/` are
+  renders of that artwork, so they carry the same licence.
 - Third-party components: listed below.
 
 ## Character / artwork / animations

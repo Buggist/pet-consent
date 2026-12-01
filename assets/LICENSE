@@ -20,5 +20,9 @@ Because that license is NonCommercial and ShareAlike:
 Everything outside this directory (the Python source, the CLI, the protocol and
 the tests) is MIT licensed; see ../LICENSE.
 
+The pictures in ../docs/images/ are renders of this artwork plus the app's own
+UI, so they follow the same CC BY-NC-SA 4.0 terms as the character; the script
+that produces them (tools/make_readme_images.py) is MIT.
+
 This is a fan project. It is not affiliated with, endorsed by, or sponsored by
 DeepSeek.

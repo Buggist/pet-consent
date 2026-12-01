@@ -57,7 +57,9 @@ class BadgeWindow(QWidget):
     HEIGHT = BODY_H + POINTER
 
     # Hover expansion: the card is one line tall at rest; with the cursor on it,
-    # a long notice is shown in full (wrapped) instead of an ellipsis.
+    # a long notice is shown in full — wrapped, on a wider card — instead of
+    # an ellipsis.
+    EXPANDED_W = 340
     EXPANDED_TOP = 40
     META_ROW = 17
     MAX_BODY_H = 210
@@ -87,6 +89,7 @@ class BadgeWindow(QWidget):
         self._pointer_x = self.WIDTH // 2
         self._pointer_up = False
         self._anchor = QRect(0, 0, 240, 258)
+        self._width = self.WIDTH
         self._body_h = self.BODY_H
         self._expanded = False
         self._header = "电脑当前可用"
@@ -189,7 +192,7 @@ class BadgeWindow(QWidget):
         self._header = self._title
         self._notice_text = str(text)
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 8))
-        self._subtitle = metrics.elidedText(str(text), Qt.ElideRight, self.WIDTH - 100)
+        self._subtitle = metrics.elidedText(str(text), Qt.ElideRight, self._width - 100)
         self._dot = QColor("#4E9AF1") if asking else QColor("#F39C12")
         self._set_button("去回答" if asking else "知道了", "primary" if asking else "warn")
         self._data = {}
@@ -204,7 +207,7 @@ class BadgeWindow(QWidget):
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 11, QFont.Bold))
         self._done_text = str(text)
         self._title = (
-            metrics.elidedText(str(text), Qt.ElideRight, self.WIDTH - 100) or "本轮完成"
+            metrics.elidedText(str(text), Qt.ElideRight, self._width - 100) or "本轮完成"
         )
         stamp = ""
         if at:
@@ -240,11 +243,12 @@ class BadgeWindow(QWidget):
 
     # -------------------------------------------------------------- expansion
     def _collapse(self) -> None:
-        if not self._expanded and self._body_h == self.BODY_H:
+        if not self._expanded and self._body_h == self.BODY_H and self._width == self.WIDTH:
             return
         self._expanded = False
+        self._width = self.WIDTH
         self._body_h = self.BODY_H
-        self.setFixedSize(self.WIDTH, self._body_h + self.POINTER)
+        self.setFixedSize(self._width, self._body_h + self.POINTER)
 
     def _message_text(self) -> str:
         return self._done_text if self._mode == "done" else self._notice_text
@@ -252,25 +256,26 @@ class BadgeWindow(QWidget):
     def _needs_expansion(self, text: str) -> bool:
         """True when the rest state would elide this text."""
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 8))
-        return bool(text) and metrics.horizontalAdvance(text) > self.WIDTH - 100
+        return bool(text) and metrics.horizontalAdvance(text) > self._width - 100
 
     def _expanded_body_h(self, text: str) -> int:
         metrics = QFontMetrics(self._font_msg)
         bounds = metrics.boundingRect(
-            QRect(0, 0, self.WIDTH - 36, 4000),
+            QRect(0, 0, self.EXPANDED_W - 36, 4000),
             Qt.TextWordWrap | Qt.AlignLeft,
             text,
         )
         footer = self.META_ROW if self._mode == "done" else 0
         return self.EXPANDED_TOP + int(bounds.height()) + 10 + footer
 
-    def _set_body_h(self, body_h: int, expanded: bool) -> None:
+    def _set_size(self, width: int, body_h: int, expanded: bool) -> None:
         body_h = max(self.BODY_H, min(self.MAX_BODY_H, body_h))
-        if body_h == self._body_h and expanded == self._expanded:
+        if body_h == self._body_h and expanded == self._expanded and width == self._width:
             return
         self._expanded = expanded
+        self._width = width
         self._body_h = body_h
-        self.setFixedSize(self.WIDTH, body_h + self.POINTER)
+        self.setFixedSize(width, body_h + self.POINTER)
         self.follow(self._anchor)
         self.update()
 
@@ -281,8 +286,10 @@ class BadgeWindow(QWidget):
         if self._mode not in ("notice_view", "notice_dismiss", "done"):
             return
         text = self._message_text()
-        expand = hovered and self._needs_expansion(text)
-        self._set_body_h(self._expanded_body_h(text) if expand else self.BODY_H, expanded=expand)
+        if hovered and self._needs_expansion(text):
+            self._set_size(self.EXPANDED_W, self._expanded_body_h(text), expanded=True)
+        else:
+            self._set_size(self.WIDTH, self.BODY_H, expanded=False)
 
     # --------------------------------------------------------------- placement
     def follow(self, pet_rect: QRect) -> None:
@@ -291,7 +298,7 @@ class BadgeWindow(QWidget):
         screen = QGuiApplication.screenAt(pet_rect.center()) or QGuiApplication.primaryScreen()
         geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
         head_y = pet_rect.y() + int(pet_rect.height() * 0.17)
-        x = pet_rect.center().x() - self.WIDTH // 2
+        x = pet_rect.center().x() - self._width // 2
         y = head_y - self._body_h + 6
         self._pointer_up = False
         if y < geo.y() + 6:
@@ -299,13 +306,13 @@ class BadgeWindow(QWidget):
             y = pet_rect.y() + pet_rect.height() - 4
             self._pointer_up = True
         height = self._body_h + self.POINTER
-        x = max(geo.x() + 6, min(x, geo.x() + geo.width() - self.WIDTH - 6))
+        x = max(geo.x() + 6, min(x, geo.x() + geo.width() - self._width - 6))
         y = max(geo.y() + 6, min(y, geo.y() + geo.height() - height - 6))
         self._pointer_x = max(
-            18, min(pet_rect.center().x() - x, self.WIDTH - 18)
+            18, min(pet_rect.center().x() - x, self._width - 18)
         )
         self.move(x, y)
-        self._button.move(self.WIDTH - 64, (self.POINTER if self._pointer_up else 1) + 7)
+        self._button.move(self._width - 64, (self.POINTER if self._pointer_up else 1) + 7)
         self.update()
 
     # -------------------------------------------------------------- internals
@@ -328,7 +335,7 @@ class BadgeWindow(QWidget):
         scopes = " / ".join(data.get("scope_labels") or [])
         full = f"已用 {elapsed}" + (f" · {scopes}" if scopes else "")
         metrics = QFontMetrics(QFont("Microsoft YaHei UI", 8))
-        self._subtitle = metrics.elidedText(full, Qt.ElideRight, self.WIDTH - 100)
+        self._subtitle = metrics.elidedText(full, Qt.ElideRight, self._width - 100)
         self.setToolTip(f"{requester} · {full}")
         self.update()
 
@@ -425,7 +432,7 @@ class BadgeWindow(QWidget):
         painter.setPen(QColor("#F4F7FC"))
         painter.setFont(QFont("Microsoft YaHei UI", 11, QFont.Bold))
         painter.drawText(
-            QRectF(30, body_top + 3, self.WIDTH - 100, 20),
+            QRectF(30, body_top + 3, self._width - 100, 20),
             Qt.AlignLeft | Qt.AlignVCenter,
             self._title,
         )
@@ -433,7 +440,7 @@ class BadgeWindow(QWidget):
         painter.setPen(QColor("#9FB3D1"))
         painter.setFont(QFont("Microsoft YaHei UI", 8))
         painter.drawText(
-            QRectF(30, body_top + 22, self.WIDTH - 100, 17),
+            QRectF(30, body_top + 22, self._width - 100, 17),
             Qt.AlignLeft | Qt.AlignVCenter,
             self._subtitle,
         )
@@ -443,7 +450,7 @@ class BadgeWindow(QWidget):
         painter.setPen(QColor("#F4F7FC"))
         painter.setFont(QFont("Microsoft YaHei UI", 11, QFont.Bold))
         painter.drawText(
-            QRectF(30, body_top + 3, self.WIDTH - 100, 20),
+            QRectF(30, body_top + 3, self._width - 100, 20),
             Qt.AlignLeft | Qt.AlignVCenter,
             self._header,
         )
@@ -455,7 +462,7 @@ class BadgeWindow(QWidget):
             QRectF(
                 18,
                 body_top + self.EXPANDED_TOP,
-                self.WIDTH - 36,
+                self._width - 36,
                 self._body_h - self.EXPANDED_TOP - bottom,
             ),
             Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
@@ -466,7 +473,7 @@ class BadgeWindow(QWidget):
             painter.setPen(QColor("#9FB3D1"))
             painter.setFont(QFont("Microsoft YaHei UI", 8))
             painter.drawText(
-                QRectF(18, body_top + self._body_h - self.META_ROW - 4, self.WIDTH - 36, self.META_ROW),
+                QRectF(18, body_top + self._body_h - self.META_ROW - 4, self._width - 36, self.META_ROW),
                 Qt.AlignLeft | Qt.AlignVCenter,
                 self._subtitle,
             )

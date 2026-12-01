@@ -65,10 +65,14 @@ LOG_PATH = DATA_DIR / "pet.log"
 
 DEFAULTS: dict[str, Any] = {
     # schema version: bump when old defaults need a one-time migration
-    "config_version": 2,
+    "config_version": 3,
     # consent protocol
     "port": 38471,
-    "timeout_seconds": 20,
+    # How long the bubble waits before treating silence as "nobody is here".
+    # Hovering the bubble freezes the countdown, so an attentive human never
+    # loses this race; 15s is only the "are you still there" window. It used
+    # to be 20s, which was tuned for a countdown that could not be paused.
+    "timeout_seconds": 15,
     "grace_seconds": 3,
     # 0 means "no expiry": consent lasts until release / revoke / takeover.
     # A positive value keeps the old lease behavior for anyone who wants it.
@@ -95,8 +99,8 @@ DEFAULTS: dict[str, Any] = {
     "pause_on_user_input": True,
     "user_input_action": "warn_revoke",
     "user_input_warn_seconds": 5.0,
-    # Hovering the request bubble freezes the 20s countdown so it is easy to
-    # read. Set to false if you never want the countdown to pause.
+    # Hovering the request bubble freezes the countdown so it is easy to read.
+    # Set to false if you never want the countdown to pause.
     "pause_countdown_on_hover": True,
     # presentation
     "sound": True,
@@ -160,24 +164,35 @@ class Config:
         self._migrate(loaded_version)
 
     def _migrate(self, version: int | str) -> None:
-        """One-time migration from the 120s-lease era."""
+        """One-time migrations: the lease era (v2) and the 20s countdown (v3)."""
         try:
             version = int(version)
         except (TypeError, ValueError):
             version = 1
-        if version >= 2:
-            return
-        old_lease = self.data.get("lease_seconds") == 120
-        old_cap = self.data.get("max_lease_seconds") == 1800
-        if old_lease and old_cap:
-            self.data["lease_seconds"] = 0
-            self.data["max_lease_seconds"] = 0
-        self.data["auto_grant_waiting"] = True
-        self.data["auto_resume_paused"] = True
-        self.data["auto_grant_idle_seconds"] = 60
-        self.data["waiting_retry_seconds"] = 60
-        self.data["config_version"] = 2
-        self.save()
+        changed = False
+        if version < 2:
+            old_lease = self.data.get("lease_seconds") == 120
+            old_cap = self.data.get("max_lease_seconds") == 1800
+            if old_lease and old_cap:
+                self.data["lease_seconds"] = 0
+                self.data["max_lease_seconds"] = 0
+            self.data["auto_grant_waiting"] = True
+            self.data["auto_resume_paused"] = True
+            self.data["auto_grant_idle_seconds"] = 60
+            self.data["waiting_retry_seconds"] = 60
+            self.data["config_version"] = 2
+            version = 2
+            changed = True
+        if version < 3:
+            # 20s was tuned when the countdown could not be paused. Only the
+            # untouched default is migrated: anyone who picked their own value
+            # keeps it.
+            if self.data.get("timeout_seconds") == 20:
+                self.data["timeout_seconds"] = 15
+            self.data["config_version"] = 3
+            changed = True
+        if changed:
+            self.save()
 
     def save(self) -> None:
         ensure_data_dir()

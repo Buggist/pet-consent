@@ -127,8 +127,10 @@ def test_question_notice_uses_the_answering_card_and_the_request_chime():
     notice(app, kind="question", text="选哪个？")
     assert app.badge.notices == [("question", "选哪个？")]
     assert app.sound.played == ["request"]
-    # the full text also goes into a toast, because the card elides it
-    assert app.toast.shown[0][0] == "选哪个？"
+    # One message, one surface: the card is the only place the text appears.
+    # (It used to also show a toast with the same sentence — two bubbles saying
+    # the same thing, user feedback 2026-12-02.)
+    assert app.toast.shown == []
 
 
 def test_action_notice_uses_a_dismissable_card_and_its_own_chime():
@@ -147,18 +149,19 @@ def test_info_notice_is_only_a_toast():
     assert app.sound.played == ["notice"]
 
 
-def test_long_done_text_also_goes_into_a_toast():
-    """The card only fits a few glyphs; the whole sentence must still be seen."""
+def test_long_done_text_stays_on_the_card_only():
+    """The card elides at rest but reveals everything on hover (no duplicate)."""
     app = make_app()
     text = "整理好了 12 个文件，都放进了归档文件夹"
     notice(app, kind="done", text=text)
     assert app.badge.done == [(text, None)]
-    assert app.toast.shown == [(text, 8.0)]
+    assert app.toast.shown == []
 
 
-def test_short_done_text_does_not_add_a_toast():
+def test_action_notice_does_not_also_toast():
     app = make_app()
-    notice(app, kind="done", text="本轮完成")
+    notice(app, kind="action", text="把窗口拖到左边，然后点一下确认按钮")
+    assert app.badge.notices == [("action", "把窗口拖到左边，然后点一下确认按钮")]
     assert app.toast.shown == []
 
 

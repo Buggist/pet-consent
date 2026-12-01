@@ -112,6 +112,8 @@ def test_notice_card_expands_to_the_whole_message(qapp, tmp_path, cursor):
     win._hover.poll()
     assert win._expanded is True
     assert win.height() > base
+    # Wider as well, so a long sentence does not become a tall thin column.
+    assert win.width() == BadgeWindow.EXPANDED_W
     # The card grows upward: its bottom edge (where the pointer is) stays put.
     assert abs(win.geometry().bottom() - geo.bottom()) <= 8
 
@@ -119,6 +121,7 @@ def test_notice_card_expands_to_the_whole_message(qapp, tmp_path, cursor):
     win._hover.poll()
     assert win._expanded is False
     assert win.height() == base
+    assert win.width() == BadgeWindow.WIDTH
     win.close()
 
 

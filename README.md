@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/Buggist/pet-consent/actions/workflows/tests.yml/badge.svg)](https://github.com/Buggist/pet-consent/actions/workflows/tests.yml)
 
+![桌宠与请求气泡](docs/images/hero.png)
+
 一个 Windows 桌宠，把「AI 要抢鼠标 / 键盘 / 前台窗口」变成一次**显式、可撤回的交接**。
 
 只要你的 agent 能跑命令，就能用它：它提供 `petctl` 命令行和本地 HTTP 接口，
@@ -22,7 +24,8 @@ agent 借用电脑前先问一句，你同意后才动手，你随时可以收�
 - 你点「同意」→ agent 获得授权，桌宠缩到角落，**头顶状态牌**显示「AI 占用中」；
 - 你点「等我一下」→ agent 挂起，头顶显示「AI 在等你」；你处理完点「我已让出」；
 - 你点「现在不行」→ 这次不占用，agent 收到 denied；
-- 20 秒没回应 → 默认视为你不在，自动开始（`timeout_always_grant` 可改）；
+- 15 秒没回应 → 默认视为你不在，自动开始（`timeout_always_grant` 可改）。因为悬停能暂停
+  倒计时，这 15 秒只用来判断「你还在不在」；以前是 20 秒，那是倒计时还不能暂停时定的；
 - 鼠标停在气泡上 → 倒计时暂停：环变成琥珀色**虚线环**，环下方出现「已暂停 · 移开继续」
   小牌，气泡边缘亮起**会呼吸的琥珀光晕**（内侧渐变 + 外侧一圈）；移开后从剩余秒数继续；
 - 这条因果只用环旁那块小牌解释；脚注不重复规则，只保留热键提示，气泡更清爽；
@@ -42,7 +45,7 @@ agent 借用电脑前先问一句，你同意后才动手，你随时可以收�
 ```
 IDLE ──请求──> PENDING
 PENDING ──同意──> GRANTED
-PENDING ──20 秒超时──> GRANTED(自动, 3 秒宽限)
+PENDING ──15 秒超时──> GRANTED(自动, 3 秒宽限)
 PENDING ──等我一下──> WAITING ──我已让出──> GRANTED
 WAITING ──15 分钟 + 你已离开 60 秒──> GRANTED(自动)
 PENDING ──现在不行──> DENIED ──> IDLE
@@ -236,12 +239,15 @@ $png = .\petctl.bat shot                      # 整屏，stdout 只有路径
 
 **通知的四种 kind**（“要占用前台”只有 `ask` 一条路，其余一律走这里，而且都会响提示音）：
 
+**一条消息只出现一次**：有卡片的 kind 不再额外弹提示条，所以不会出现「两个气泡说同一句话」。
+卡片文字放不下时显示一行加「…」，把鼠标停上去就展开全文（卡片同时变宽），移开还原。
+
 | kind | 什么情况 | 我会看到 | 声音 |
 |---|---|---|---|
 | `done` | 这轮干完了 | 头顶「本轮完成 · 查看」常驻卡，点开 DSH | 完成音 |
-| `question` | agent 要我回答 | 「需要你回答」卡（点「去回答」打开 DSH）+ 全文提示 | 招呼音 |
-| `action` | agent 要我动手 | 「需要你操作」卡（点「知道了」收起）+ 全文提示 | 通知音 |
-| `info` | 纯进度播报 | 只有一条提示，不出卡 | 默认静音（`--silent` 可显式关） |
+| `question` | agent 要我回答 | 「需要你回答」卡（点「去回答」打开 DSH） | 招呼音 |
+| `action` | agent 要我动手 | 「需要你操作」卡（点「知道了」收起） | 通知音 |
+| `info` | 纯进度播报 | 只有一条提示条，不出卡 | 默认静音（`--silent` 可显式关） |
 
 `--duration 8` 让卡片 8 秒后自己消失，不给就常驻到点掉；`--silent` 单次静音。
 
@@ -253,7 +259,7 @@ $png = .\petctl.bat shot                      # 整屏，stdout 只有路径
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `timeout_seconds` | 20 | 请求气泡等待秒数 |
+| `timeout_seconds` | 15 | 请求气泡等待秒数（悬停会暂停倒计时） |
 | `grace_seconds` | 3 | 同意/超时后给用户的宽限 |
 | `lease_seconds` | 0 | 0=不设到期时间；正数则保留旧租约 |
 | `max_lease_seconds` | 0 | 旧租约硬上限；0=不限制 |
@@ -263,12 +269,12 @@ $png = .\petctl.bat shot                      # 整屏，stdout 只有路径
 | `auto_resume_paused` | true | paused 超时后，若你已离开 60 秒则自动继续 |
 | `auto_grant_idle_seconds` | 60 | 自动同意前要求你连续空闲多久 |
 | `waiting_retry_seconds` | 60 | 你还在操作时，多久后再检查一次 |
-| `timeout_always_grant` | true | 20 秒超时是否直接视为同意 |
+| `timeout_always_grant` | true | 倒计时到点是否直接视为同意 |
 | `idle_gate_seconds` | 60 | `timeout_always_grant=false` 时的空闲阈值 |
 | `pause_on_user_input` | true | 总开关：占用中是否理会真实人类输入 |
 | `user_input_action` | warn_revoke | 真实输入时：`warn_revoke` 警告后仍继续就收回 / `pause` 立即暂停 / `ignore` 不管 |
 | `user_input_warn_seconds` | 5.0 | 警告后多久内仍有输入就收回 |
-| `pause_countdown_on_hover` | true | 鼠标停在请求气泡上时暂停 20 秒倒计时 |
+| `pause_countdown_on_hover` | true | 鼠标停在请求气泡上时暂停倒计时 |
 | `sound` / `volume` | true / 0.6 | 提示音 |
 | `pet_width` | 240 | 桌宠宽度 |
 | `occupied_scale` | 0.62 | 占用中缩小比例 |
@@ -288,7 +294,7 @@ $png = .\petctl.bat shot                      # 整屏，stdout 只有路径
 - **按钮保留一个轻量的注入点击过滤**：避免误触；正常人工点击不受影响。
   如果你用自动化工具点“同意”，告诉我，可以去掉。
 - **长文字一定能读完**：气泡、头顶卡片、提示条放不下时只显示一行/几行加「…」；把鼠标停在
-  它上面就展开成完整内容（气泡向上长、卡片向上长、提示条铺开），移开鼠标恢复原样；
+  它上面就展开成完整内容（气泡向上长、卡片向上长并变宽、提示条铺开），移开鼠标恢复原样；
   提示条在鼠标停着的时候**不会自动消失**。
 - **本地回环 + 令牌**：只是避免同机其他程序误调，不把它们当权限系统；token 在
   `%LOCALAPPDATA%\DSHPetConsent\token`。

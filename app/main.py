@@ -344,7 +344,7 @@ class PetApp:
                 # is really over the bubble; otherwise the request could hang
                 # on a frozen ring forever if a hover event was lost. A user
                 # who has been idle for a while is not "reading" the dialog,
-                # so let the normal 20s timeout finish.
+                # so let the normal timeout finish.
                 if data.get("countdown_paused") and (
                     not self.bubble.is_hovered()
                     or idle >= float(self.cfg.get("auto_grant_idle_seconds", 60))
@@ -464,7 +464,7 @@ class PetApp:
 
     def _handle_request(self, req: dict) -> None:
         self._show_pet()
-        self.bubble.show_request(req, int(req.get("timeout_seconds", 20)))
+        self.bubble.show_request(req, int(req.get("timeout_seconds", 15)))
         self.bubble.show_at(self.pet.frameGeometry())
         self.badge.hide_badge()
         self.pet.player.play("request", loop=True)
@@ -601,8 +601,12 @@ class PetApp:
     def _handle_notice(self, event: dict) -> None:
         """Render the one unified "tell the human" event.
 
-        ``done`` keeps the old "本轮完成 · 查看" card, ``question`` and
-        ``action`` get a card plus a readable toast, ``info`` is just the toast.
+        One message gets exactly **one** surface: ``done`` / ``question`` /
+        ``action`` use the card above the pet's head (hovering it reveals the
+        whole text), ``info`` has no card and uses a toast. Showing a toast next
+        to the card duplicated the same sentence in two places (user feedback
+        2026-12-02: two bubbles saying the same thing looked broken).
+
         Everything audible goes through the same switch, so no caller can
         forget the chime.
         """
@@ -618,12 +622,6 @@ class PetApp:
             return
         if kind == "done":
             self._show_done_card(text, event.get("at"))
-            if len(text) > 14:
-                # The card can only show a few glyphs; the full sentence is
-                # what the agent actually wanted to say.
-                self.toast.show_toast(
-                    text, float(duration or 8), self.pet.frameGeometry()
-                )
             if duration:
                 self._notice_hide_timer.start(int(float(duration) * 1000))
             return
@@ -638,9 +636,6 @@ class PetApp:
         )
         self.badge.follow(self.pet.frameGeometry())
         self.badge.show_notice(kind, text)
-        self.toast.show_toast(
-            text, max(6.0, float(duration or 8)), self.pet.frameGeometry()
-        )
         if duration:
             self._notice_hide_timer.start(int(float(duration) * 1000))
         QTimer.singleShot(2500, self._apply_base_animation)

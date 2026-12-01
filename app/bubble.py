@@ -121,8 +121,8 @@ class BubbleWindow(QWidget):
         self._meta = ""
         self._footnote = ""
         self._scopes: list[str] = []
-        self._remaining = 20.0
-        self._timeout = 20.0
+        self._remaining = 15.0
+        self._timeout = 15.0
         self._hover = False
         self._body_h = 270
         self._extra = 0
