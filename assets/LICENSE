@@ -1,0 +1,24 @@
+The character artwork, animation frames, sounds derived from it, and the
+generated icons in this directory are NOT covered by the MIT license of the
+source code.
+
+Source character: "DeepSeek 娘 / 蓝色大肥鱼" fan art
+  https://github.com/PC2005-cloud/dsh-pet
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Changes made for this project: animation frames were extracted from the
+source WebM clips with ffmpeg, cropped to 244x258, low-alpha background noise
+was cleared, and re-encoded to PNG; tray and application icons were generated
+from the avatar image by tools/make_tray_icons.py.
+
+Because that license is NonCommercial and ShareAlike:
+  - these assets may not be used in a commercial product;
+  - derivative artwork must be shared under the same license, with attribution
+    to the source above.
+
+Everything outside this directory (the Python source, the CLI, the protocol and
+the tests) is MIT licensed; see ../LICENSE.
+
+This is a fan project. It is not affiliated with, endorsed by, or sponsored by
+DeepSeek.

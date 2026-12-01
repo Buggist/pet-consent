@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# PyInstaller output
+build/
+dist/
+*.spec
+*.manifest
+
+# Runtime data: tokens, logs, screenshots, per-user config
+data/
+shots/
+*.db
+*.log
+
+# Test / tool scratch
+.pytest_cache/
+pytest-of-*/
+
+# Fossil (private history lives locally)
+project.fossil
+*.fslckout
+_fossil_*
+.fossilignore
+
+# Internal notes, not published
+HANDOFF.md
+WORKSPACE-STATE.md
+AGENTS.md
+
+# Scratch
+.build-tmp/
+tray-shot.png
+tray-crop*.png

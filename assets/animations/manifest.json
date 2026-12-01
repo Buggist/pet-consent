@@ -1,0 +1,82 @@
+{
+  "idle": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": true,
+    "source": "dsh-pet/assets/webm/待机呼吸休闲.webm"
+  },
+  "request": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/点击回应-元气挥手.webm"
+  },
+  "agree": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/女仆屈膝礼仪.webm"
+  },
+  "deny": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/点击回应-傲娇生气.webm"
+  },
+  "occupied": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": true,
+    "source": "dsh-pet/assets/webm/写代码.webm"
+  },
+  "waiting": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": true,
+    "source": "dsh-pet/assets/webm/睡觉-循环.webm"
+  },
+  "done": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/工作状态-雀跃庆祝.webm"
+  },
+  "paused": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/被吓一跳.webm"
+  },
+  "thinking": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": true,
+    "source": "dsh-pet/assets/webm/工作状态-思考冒泡.webm"
+  },
+  "look": {
+    "frames": 120,
+    "fps": 12,
+    "width": 244,
+    "height": 258,
+    "loop": false,
+    "source": "dsh-pet/assets/webm/东张西望.webm"
+  }
+}

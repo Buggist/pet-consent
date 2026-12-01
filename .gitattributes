@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=lf
+*.cmd text eol=lf
+*.ps1 text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.png binary
+*.ico binary
+*.wav binary
+*.webp binary
