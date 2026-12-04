@@ -147,3 +147,37 @@ def test_annotations_disabled_copies_immediately(qapp, tmp_path):
         assert len(captured) == 1
     finally:
         win.close_for_shutdown()
+
+
+# --------------------------------------------------------------------- toolbar
+# The toolbar is right-aligned under the selection (WeChat-style): after you
+# finish dragging, your attention is on the box's bottom-right corner, so the
+# panel's right edge lines up with it instead of sitting dead centre.
+@pytest.fixture()
+def wide_overlay(qapp, tmp_path):
+    """A screen wide enough for the 328px toolbar to be right-aligned."""
+    win = CaptureOverlay(make_capture(1200, 800), Config(tmp_path / "config.json"))
+    win.show()
+    yield win
+    win.close_for_shutdown()
+
+
+def test_toolbar_hugs_the_bottom_right_of_the_selection(wide_overlay):
+    drag(wide_overlay, QPoint(60, 40), QPoint(600, 300))
+    panel = wide_overlay._toolbar_rect()
+    assert panel.right() == wide_overlay._sel.right()
+    assert panel.top() > wide_overlay._sel.bottom()
+
+
+def test_toolbar_stays_right_aligned_when_it_flips_above(wide_overlay):
+    drag(wide_overlay, QPoint(60, 600), QPoint(600, 796))
+    panel = wide_overlay._toolbar_rect()
+    assert panel.bottom() < wide_overlay._sel.top()
+    assert panel.right() == wide_overlay._sel.right()
+
+
+def test_toolbar_is_clamped_inside_the_screen(wide_overlay):
+    drag(wide_overlay, QPoint(1150, 40), QPoint(1198, 300))
+    panel = wide_overlay._toolbar_rect()
+    assert panel.left() >= 8
+    assert panel.right() <= 1200 - 8

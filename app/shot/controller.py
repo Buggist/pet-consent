@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 
-from PySide6.QtCore import QBuffer, QIODevice, QMimeData, QObject, QRect, QThread, Signal
+from PySide6.QtCore import QBuffer, QIODevice, QMimeData, QObject, QRect, QThread, QUrl, Signal
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtWidgets import QApplication
 
@@ -132,12 +132,33 @@ class ShotController(QObject):
         self._restore_own()
 
     def _copy_to_clipboard(self, image: QImage, note: str = "") -> None:
+        """Put the shot on the clipboard as a bitmap *and* as a file.
+
+        A clipboard can carry several representations at once, and each target
+        picks the one it understands: Explorer only accepts files (``CF_HDROP``),
+        while chat apps prefer the bitmap. Offering both means one button covers
+        "paste a picture into the chat" and "paste a file into this folder" —
+        no save dialog, no second button (user feedback 2026-12-05).
+
+        The file has to really exist for the duration of the paste (Qt cannot do
+        delayed rendering), so every shot also lands in ``shots/<date>/`` and is
+        pruned with the agent shots.
+        """
         if image.isNull():
             self._notify("截图内容为空")
             return
+        path = None
+        try:
+            path, _width, _height = store.save_image(image)
+            store.prune(int(self._cfg.get("shot_max_files", 200)))
+        except Exception:  # noqa: BLE001
+            # Without the file the bitmap still works; do not lose the shot.
+            logger.exception("could not write the png next to the clipboard entry")
         clipboard = QGuiApplication.clipboard()
         try:
             mime = QMimeData()
+            if path is not None:
+                mime.setUrls([QUrl.fromLocalFile(str(path))])
             mime.setImageData(image)
             buffer = QBuffer()
             buffer.open(QIODevice.WriteOnly)
@@ -151,7 +172,10 @@ class ShotController(QObject):
             logger.exception("clipboard mime failed, falling back to setImage")
             clipboard.setImage(image)
         size = note or f"{image.width()}×{image.height()}"
-        self._notify(f"已复制 {size} · Ctrl+V 粘贴")
+        if path is None:
+            self._notify(f"已复制 {size} · Ctrl+V 粘贴")
+        else:
+            self._notify(f"已复制 {size} · 对话里 Ctrl+V 得图片，文件夹里 Ctrl+V 得文件")
 
     def shutdown(self) -> None:
         if self._overlay is not None:

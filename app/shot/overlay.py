@@ -365,9 +365,13 @@ class CaptureOverlay(QWidget):
 
     # ----------------------------------------------------------------- toolbar
     def _toolbar_rect(self) -> QRect:
+        # Right-aligned under the selection, the way WeChat does it: after
+        # dragging a box your attention sits on its bottom-right corner, so the
+        # toolbar's *right* edge lines up with the selection's right edge
+        # instead of being centred (centred made you hunt for it).
         width = PANEL_PAD * 2 + len(BUTTONS) * BUTTON_W + (len(BUTTONS) - 1) * BUTTON_GAP
         sel = self._sel if not self._sel.isEmpty() else self.rect()
-        x = sel.center().x() - width // 2
+        x = sel.right() + 1 - width  # right edges flush, not centred
         y = sel.bottom() + 12
         if y + PANEL_H > self.height() - 8:
             y = sel.top() - PANEL_H - 12
